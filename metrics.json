@@ -1,0 +1,9 @@
+{
+  "accuracy": 0.786,
+  "sensitivity": 0.88,
+  "specificity": 0.723,
+  "tp": 88,
+  "tn": 107,
+  "fp": 41,
+  "fn": 12
+}
