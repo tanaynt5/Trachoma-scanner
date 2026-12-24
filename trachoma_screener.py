@@ -418,4 +418,215 @@ def load_items(data_dir: Path):
     return items
 
 
-def train(
+def train(data_dir: Path, epochs: int, batch: int, lr: float) -> None:
+    import torch
+    import torch.nn as nn
+    from PIL import Image
+    from torch.utils.data import DataLoader, Dataset
+    from torchvision import models, transforms
+
+    download(data_dir)
+
+    items = load_items(data_dir)
+    pos = sum(y for _, y in items)
+    neg = len(items) - pos
+    print(f"Found {len(items)} images: {pos} with active trachoma, {neg} without")
+    if len(items) < 20:
+        raise SystemExit("Too few labeled images found. Check data/m/tfti.csv.")
+
+    g = torch.Generator().manual_seed(0)
+    idx = torch.randperm(len(items), generator=g).tolist()
+    n_test = max(1, int(0.15 * len(items)))
+    n_val = max(1, int(0.15 * len(items)))
+    test = [items[i] for i in idx[:n_test]]
+    val = [items[i] for i in idx[n_test:n_test + n_val]]
+    train_i = [items[i] for i in idx[n_test + n_val:]]
+
+    class EyeDataset(Dataset):
+        def __init__(self, data, augment):
+            self.data = data
+            if augment:
+                self.tf = transforms.Compose([
+                    transforms.Resize((256, 256)),
+                    transforms.RandomResizedCrop(224, scale=(0.75, 1.0)),
+                    transforms.RandomHorizontalFlip(),
+                    transforms.RandomVerticalFlip(),
+                    transforms.RandomRotation(15),
+                    transforms.ColorJitter(0.2, 0.2, 0.15),
+                    transforms.ToTensor(),
+                    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+                ])
+            else:
+                self.tf = transforms.Compose([
+                    transforms.Resize((224, 224)),
+                    transforms.ToTensor(),
+                    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+                ])
+
+        def __len__(self):
+            return len(self.data)
+
+        def __getitem__(self, i):
+            p, y = self.data[i]
+            try:
+                img = Image.open(p).convert("RGB")
+            except Exception:
+                img = Image.new("RGB", (224, 224))
+            return self.tf(img), y
+
+    def evaluate(model, loader, device):
+        model.eval()
+        tp = tn = fp = fn = 0
+        with torch.no_grad():
+            for x, y in loader:
+                pred = model(x.to(device)).argmax(1).cpu()
+                for p, t in zip(pred.tolist(), y.tolist()):
+                    if p == 1 and t == 1: tp += 1
+                    elif p == 0 and t == 0: tn += 1
+                    elif p == 1 and t == 0: fp += 1
+                    else: fn += 1
+        sens = tp / (tp + fn) if tp + fn else 0.0
+        spec = tn / (tn + fp) if tn + fp else 0.0
+        acc = (tp + tn) / max(1, tp + tn + fp + fn)
+        return {"accuracy": round(acc, 3), "sensitivity": round(sens, 3),
+                "specificity": round(spec, 3), "tp": tp, "tn": tn, "fp": fp, "fn": fn}
+
+    if torch.cuda.is_available():
+        device = "cuda"
+    elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        device = "mps"
+    else:
+        device = "cpu"
+    print(f"Training on device: {device}")
+
+    train_loader = DataLoader(EyeDataset(train_i, True), batch_size=batch, shuffle=True, num_workers=0)
+    val_loader = DataLoader(EyeDataset(val, False), batch_size=batch, num_workers=0)
+    test_loader = DataLoader(EyeDataset(test, False), batch_size=batch, num_workers=0)
+
+    model = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
+    model.fc = nn.Linear(model.fc.in_features, 2)
+    model.to(device)
+
+    train_pos = sum(y for _, y in train_i)
+    train_neg = len(train_i) - train_pos
+    total_train = len(train_i)
+    class_weights = torch.tensor(
+        [total_train / (2.0 * max(1, train_neg)), total_train / (2.0 * max(1, train_pos))],
+        dtype=torch.float32,
+        device=device,
+    )
+    loss_fn = nn.CrossEntropyLoss(weight=class_weights)
+
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
+
+    best = -1.0
+    for epoch in range(epochs):
+        model.train()
+        for x, y in train_loader:
+            x, y = x.to(device), y.to(device)
+            opt.zero_grad()
+            loss_fn(model(x), y).backward()
+            opt.step()
+        scheduler.step()
+        m = evaluate(model, val_loader, device)
+        print(f"epoch {epoch + 1}/{epochs}: val {m}")
+        score = m["sensitivity"] + m["specificity"]
+        if score > best:
+            best = score
+            torch.save(model.state_dict(), MODEL_PATH)
+
+    model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
+    metrics = evaluate(model, test_loader, device)
+    print("test:", metrics)
+    METRICS_PATH.write_text(json.dumps(metrics, indent=2))
+
+
+# ----------------------------- serving -----------------------------
+
+def serve(host: str, port: int) -> None:
+    import torch
+    import torch.nn as nn
+    import uvicorn
+    from fastapi import FastAPI, File, UploadFile
+    from fastapi.responses import HTMLResponse, JSONResponse
+    from fastapi.staticfiles import StaticFiles
+    from PIL import Image
+    from torchvision import models, transforms
+
+    app = FastAPI(title="Trachoma eye screener")
+
+    if STATIC_DIR.exists():
+        app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    tf = transforms.Compose([
+        transforms.Resize((224, 224)),
+        transforms.ToTensor(),
+        transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+    ])
+
+    model = None
+    if MODEL_PATH.exists():
+        model = models.resnet18(weights=None)
+        model.fc = nn.Linear(model.fc.in_features, 2)
+        model.load_state_dict(torch.load(MODEL_PATH, map_location="cpu"))
+        model.eval()
+    else:
+        print("No model.pth yet. Run: python3 trachoma_screener.py train --epochs 10 --lr 1e-4")
+
+    @app.get("/")
+    def index():
+        return HTMLResponse(HTML)
+
+    @app.get("/about")
+    def about():
+        metrics = json.loads(METRICS_PATH.read_text()) if METRICS_PATH.exists() else None
+        return {"metrics": metrics, "model_ready": model is not None}
+
+    @app.post("/predict")
+    async def predict(file: UploadFile = File(...)):
+        if model is None:
+            return JSONResponse({"error": "No trained model found. Run the train step first."}, status_code=503)
+        raw = await file.read()
+        try:
+            img = Image.open(io.BytesIO(raw)).convert("RGB")
+        except Exception:
+            return JSONResponse({"error": "That file is not a readable image."}, status_code=400)
+        if min(img.size) < 150:
+            return JSONResponse({"error": "The photo is too small. Use a sharp close-up of the eyelid."}, status_code=400)
+
+        with torch.no_grad():
+            prob_pos = torch.softmax(model(tf(img).unsqueeze(0)), dim=1)[0, 1].item()
+
+        positive = prob_pos >= 0.5
+        confidence = prob_pos if positive else 1 - prob_pos
+        band = "uncertain" if confidence < 0.65 else ("likely" if positive else "unlikely")
+        return {
+            "label": "active trachoma likely" if positive else "no signs of active trachoma seen",
+            "band": band,
+            "confidence": round(confidence * 100),
+            "probability": round(prob_pos, 3),
+        }
+
+    uvicorn.run(app, host=host, port=port)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Trachoma eye screener. Screening aid only, not a diagnosis.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    t = sub.add_parser("train", help="download data and train the model")
+    t.add_argument("--data", default=str(HERE / "data"))
+    t.add_argument("--epochs", type=int, default=10)
+    t.add_argument("--batch", type=int, default=32)
+    t.add_argument("--lr", type=float, default=1e-4)
+
+    s = sub.add_parser("serve", help="run the website")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8000)
+
+    args = ap.parse_args()
+    if args.cmd == "train":
+        train(Path(args.data), args.epochs, args.batch, args.lr)
+    else:
+        serve(args.host, args.port)
