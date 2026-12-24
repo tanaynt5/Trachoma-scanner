@@ -31,80 +31,231 @@ HTML = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trachoma eye screener</title>
+<title>Trachoma Eye Screener</title>
 <style>
-  :root { --ink:#1c2430; --muted:#5b6b7d; --line:#dbe3ea; --bg:#f4f7fa; --card:#fff; --warn:#b45309; --ok:#047857; --bad:#b91c1c; --blue:#1d4ed8; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; }
-  main { max-width:640px; margin:0 auto; padding:28px 18px 56px; }
-  h1 { font-size:26px; margin:0 0 4px; }
-  .sub { color:var(--muted); margin:0 0 18px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:18px; }
-  .drop { border:2px dashed #b6c4d2; border-radius:12px; padding:26px; text-align:center; color:var(--muted); cursor:pointer; }
-  .drop.hot { border-color:#2563eb; background:#eff6ff; }
-  #preview { display:none; max-width:100%; max-height:320px; border-radius:10px; margin:14px auto 0; }
-  button { background:var(--blue); color:#fff; border:0; border-radius:9px; padding:11px 18px; font-size:15px; font-weight:600; cursor:pointer; margin-top:14px; }
-  button:disabled { background:#9db2d8; cursor:default; }
-  .result { display:none; border-radius:12px; padding:16px; margin-top:16px; }
-  .result.ok { background:#ecfdf5; border:1px solid #a7f3d0; color:var(--ok); }
-  .result.bad { background:#fef2f2; border:1px solid #fecaca; color:var(--bad); }
-  .result.uncertain { background:#fffbeb; border:1px solid #fde68a; color:var(--warn); }
-  .result strong { display:block; font-size:19px; margin-bottom:4px; }
-  .result span { color:var(--ink); font-size:14px; }
-  .err { color:var(--bad); margin-top:10px; }
-  ul { margin:8px 0 0; padding-left:18px; color:var(--muted); font-size:14px; }
-  h2 { font-size:16px; margin:0 0 6px; }
-  #metrics { font-size:14px; color:var(--muted); }
-  .note { font-size:14px; color:var(--muted); margin:0; }
+  :root {
+    --ink: #0f172a;
+    --muted: #475569;
+    --line: #e2e8f0;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --ok: #047857;
+    --bad: #b91c1c;
+    --warn: #b45309;
+    --blue: #2563eb;
+    --teal: #0d9488;
+    --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -6px rgba(15, 23, 42, 0.04);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background:
+      radial-gradient(circle at top left, #dbeafe 0%, transparent 45%),
+      radial-gradient(circle at top right, #ccfbf1 0%, transparent 45%),
+      var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    min-height: 100vh;
+  }
 
-  /* 1. Good vs. Bad Photo Guide */
-  .photo-guide-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin:14px 0; }
-  .guide-card { border-radius:12px; padding:12px; border:1px solid var(--line); background:#fff; }
-  .guide-card.good { border-color:#8fd1ab; }
-  .guide-card.bad { border-color:#e6a0a0; }
-  .guide-badge { font-weight:700; font-size:13px; margin-bottom:6px; }
-  .guide-card.good .guide-badge { color:#1f7a4c; }
-  .guide-card.bad .guide-badge { color:#a63232; }
-  .guide-img { width:100%; height:140px; object-fit:cover; border-radius:8px; margin-bottom:8px; background:#e2e8f0; display:block; }
-  .guide-list { margin:0; padding-left:16px; font-size:12.5px; color:var(--muted); }
+  /* Hero Header */
+  .hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0f766e 100%);
+    color: #fff;
+    padding: 44px 20px 64px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-inner { max-width: 720px; margin: 0 auto; position: relative; z-index: 1; }
+  .pill-tag {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 5px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+    backdrop-filter: blur(6px);
+  }
+  .hero h1 { font-size: clamp(28px, 5vw, 40px); margin: 0 0 10px; font-weight: 800; letter-spacing: -0.02em; }
+  .hero p { margin: 0 auto; max-width: 560px; font-size: 16px; color: #dbeafe; }
 
-  /* 2. Privacy Notice & 3. Quality Check Rejection Box */
-  .privacy-note { font-size:13px; color:#475569; background:#f1f5f9; border-radius:8px; padding:8px 12px; margin:10px 0 0; }
-  #quality-warning { display:none; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:12px 14px; border-radius:8px; margin-top:10px; font-size:13px; line-height:1.45; }
+  main { max-width: 740px; margin: -36px auto 0; padding: 0 18px 64px; position: relative; z-index: 2; }
 
-  /* 4. Result Explainer */
-  .result-explainer { margin-top:12px; padding:12px 14px; border-radius:10px; background:#f8fafc; border-left:4px solid var(--blue); font-size:13px; color:#334155; }
-  .result-explainer h4 { margin:0 0 6px 0; color:var(--ink); font-size:14px; }
-  .result-explainer ul { margin:0 0 8px 16px; padding:0; color:#334155; font-size:13px; }
-  .result-explainer li { margin-bottom:4px; }
-  .result-explainer .disclaimer { margin:0; font-size:12px; color:#64748b; }
+  .card {
+    background: var(--card);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 18px;
+    padding: 24px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+  }
+  .section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .step-num {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--blue), var(--teal));
+    color: #fff; font-weight: 700; font-size: 13px;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  h2 { font-size: 19px; margin: 0; letter-spacing: -0.01em; color: var(--ink); }
+  .card > ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 14.5px; }
+  .note { font-size: 14.5px; color: var(--muted); margin: 6px 0 0; }
 
-  /* 5. SAFE Strategy Card */
-  .safe-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px; }
-  .safe-item { background:#f0f9ff; border:1px solid #bae6fd; padding:10px 12px; border-radius:10px; font-size:13px; color:#334155; }
-  .safe-item strong { color:#0c4a6e; display:block; margin-bottom:4px; }
-  .safe-item p { margin:4px 0 0; font-size:12.5px; line-height:1.4; }
+  /* Good vs. Bad Photo Guide */
+  .photo-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+  .guide-card {
+    border-radius: 14px; padding: 14px; border: 1.5px solid var(--line); background: #f8fafc;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .guide-card:hover { transform: translateY(-2px); box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.1); }
+  .guide-card.good { border-color: #6ee7b7; background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 100%); }
+  .guide-card.bad { border-color: #fca5a5; background: linear-gradient(180deg, #fef2f2 0%, #ffffff 100%); }
+  .guide-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-weight: 700; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px;
+  }
+  .guide-card.good .guide-badge { background: #d1fae5; color: #065f46; }
+  .guide-card.bad .guide-badge { background: #fee2e2; color: #991b1b; }
+  .guide-img { width: 100%; height: 155px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; background: #e2e8f0; display: block; border: 1px solid rgba(15, 23, 42, 0.06); }
+  .guide-list { margin: 0; padding-left: 17px; font-size: 13px; color: var(--muted); }
+  .guide-list li { margin-bottom: 3px; }
+
+  /* Upload Dropzone */
+  .drop {
+    border: 2px dashed #93c5fd;
+    border-radius: 14px;
+    padding: 30px 20px;
+    text-align: center;
+    color: #334155;
+    background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%);
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s, transform 0.15s;
+  }
+  .drop:hover, .drop.hot { border-color: var(--blue); background: #dbeafe; transform: scale(1.005); }
+  #dropText { font-weight: 600; font-size: 15px; color: #1e3a8a; }
+  .drop-sub { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  #preview { display: none; max-width: 100%; max-height: 320px; border-radius: 12px; margin: 14px auto 0; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12); }
+
+  button {
+    width: 100%;
+    background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+    color: #fff;
+    border: 0;
+    border-radius: 12px;
+    padding: 13px 20px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 16px;
+    box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.45);
+    transition: transform 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+  }
+  button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); }
+  button:disabled { background: #cbd5e1; box-shadow: none; cursor: not-allowed; }
+
+  .privacy-note {
+    font-size: 12.5px; color: #475569; background: #f8fafc;
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; margin: 12px 0 0;
+  }
+  #quality-warning {
+    display: none; background: #fef2f2; border: 1.5px solid #fca5a5;
+    color: #991b1b; padding: 14px 16px; border-radius: 12px;
+    margin-top: 12px; font-size: 13.5px; line-height: 1.5;
+  }
+
+  .result { display: none; border-radius: 14px; padding: 18px; margin-top: 16px; }
+  .result.ok { background: #ecfdf5; border: 1.5px solid #6ee7b7; color: var(--ok); }
+  .result.bad { background: #fef2f2; border: 1.5px solid #fca5a5; color: var(--bad); }
+  .result.uncertain { background: #fffbeb; border: 1.5px solid #fcd34d; color: var(--warn); }
+  .result strong { display: block; font-size: 20px; margin-bottom: 4px; }
+  .result span { color: var(--ink); font-size: 14.5px; }
+  .err { color: var(--bad); margin-top: 10px; font-size: 14px; font-weight: 500; }
+
+  .result-explainer {
+    margin-top: 14px; padding: 14px 16px; border-radius: 12px;
+    background: #f8fafc; border-left: 4px solid var(--blue);
+    font-size: 13.5px; color: #334155;
+  }
+  .result-explainer h4 { margin: 0 0 6px; color: var(--ink); font-size: 14.5px; }
+  .result-explainer ul { margin: 0 0 8px 18px; padding: 0; }
+  .result-explainer li { margin-bottom: 4px; }
+  .result-explainer .disclaimer { margin: 0; font-size: 12px; color: #64748b; }
+
+  /* Metrics Badge */
+  #metrics {
+    font-size: 14.5px; color: #1e293b; background: linear-gradient(135deg, #eff6ff 0%, #f0fdfa 100%);
+    border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 16px; margin-top: 10px; font-weight: 500;
+  }
+
+  /* SAFE Strategy Grid */
+  .safe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
+  .safe-item {
+    background: #f8fafc; border: 1px solid var(--line); border-top: 4px solid var(--blue);
+    padding: 14px; border-radius: 12px; font-size: 13.5px; color: #334155;
+    transition: transform 0.16s ease;
+  }
+  .safe-item:hover { transform: translateY(-2px); }
+  .safe-item.s { border-top-color: #2563eb; }
+  .safe-item.a { border-top-color: #0d9488; }
+  .safe-item.f { border-top-color: #0284c7; }
+  .safe-item.e { border-top-color: #059669; }
+  .safe-item strong { color: var(--ink); font-size: 14.5px; display: block; margin-bottom: 6px; }
+  .safe-item p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
 
   /* Water-savings calculator */
-  .calc-row { display:flex; flex-direction:column; gap:10px; margin-top:10px; }
-  .calc-field { display:flex; justify-content:space-between; align-items:center; font-size:14px; color:var(--ink); gap:12px; }
-  .calc-field input[type="number"] { width:96px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; text-align:right; }
-  .calc-out { margin-top:14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:12px 14px; font-size:14px; color:var(--ink); }
-  .calc-out strong { color:var(--blue); font-size:20px; display:block; }
-  .calc-sub { font-size:12px; color:var(--muted); margin-top:4px; }
-  .impact-compare { font-size:13px; color:#0f766e; margin:8px 0 0; font-weight:500; }
+  .calc-row { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+  .calc-field {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    font-size: 14px; color: var(--ink); background: #f8fafc;
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+  }
+  .calc-field input[type="number"] {
+    width: 96px; padding: 7px 10px; border: 1.5px solid #cbd5e1;
+    border-radius: 8px; font-size: 14.5px; font-weight: 600; text-align: right; color: var(--ink);
+  }
+  .calc-field input[type="number"]:focus { outline: none; border-color: var(--blue); }
+  .calc-out {
+    margin-top: 14px;
+    background: linear-gradient(135deg, #0f172a 0%, #1e40af 100%);
+    color: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px;
+  }
+  .calc-out strong { color: #7dd3fc; font-size: 26px; display: block; margin-bottom: 2px; }
+  .calc-out .impact-compare { font-size: 13.5px; color: #e0f2fe; margin: 8px 0 0; }
+  .calc-out .impact-compare strong { color: #5eead4; font-size: inherit; display: inline; }
+  .calc-sub { font-size: 12px; color: #94a3b8; margin-top: 6px; }
+
+  .footer-note {
+    text-align: center; font-size: 13.5px; color: var(--muted);
+    padding: 6px 12px;
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>Trachoma eye screener</h1>
-  <p class="sub">Upload a photo of the inside of the upper eyelid to get a first check for signs of active trachoma.</p>
 
+<header class="hero">
+  <div class="hero-inner">
+    <div class="pill-tag">AI-Assisted Eye Health Prototype</div>
+    <h1>Trachoma Eye Screener</h1>
+    <p>Upload a close-up photo of the inside of the upper eyelid for a fast first check for signs of active trachoma.</p>
+  </div>
+</header>
+
+<main>
   <div class="card">
-    <h2>1. Take the right photo</h2>
+    <div class="section-head">
+      <span class="step-num">1</span>
+      <h2>Take the right photo</h2>
+    </div>
     <ul>
       <li>Pull the upper eyelid up and turn it outward to show the pink inner surface.</li>
-      <li>Use strong light and keep the camera close and in focus.</li>
+      <li>Use strong, even light and keep the camera close and in focus.</li>
       <li>A normal photo of an open eye will not work.</li>
     </ul>
 
@@ -130,12 +281,13 @@ HTML = """<!doctype html>
     </div>
 
     <div class="drop" id="drop">
-      <div id="dropText">Tap or drop a photo here</div>
+      <div id="dropText">Click or drop an eyelid photo here</div>
+      <div class="drop-sub">Supports JPG and PNG · Checked automatically for blur, lighting & resolution</div>
       <img id="preview" alt="Your photo">
       <input id="file" type="file" accept="image/*" hidden>
     </div>
     <p class="privacy-note">
-      🔒 <strong>Privacy:</strong> Photos are analyzed in memory and deleted immediately after screening—they are not saved or stored on our servers.
+      <strong>Privacy:</strong> Photos are analyzed in memory and deleted immediately after screening—they are not saved or stored on our servers.
     </p>
     <div id="quality-warning"></div>
     <button id="go" disabled>Check my photo</button>
@@ -155,30 +307,36 @@ HTML = """<!doctype html>
   </div>
 
   <div class="card">
-    <h2>How well it works</h2>
+    <div class="section-head">
+      <span class="step-num">2</span>
+      <h2>How well it works</h2>
+    </div>
     <div id="metrics">Loading...</div>
   </div>
 
   <div class="card">
-    <h2>The WHO SAFE Strategy (and why it works)</h2>
+    <div class="section-head">
+      <span class="step-num">3</span>
+      <h2>The WHO SAFE Strategy</h2>
+    </div>
     <p class="note">Trachoma is caused by repeated bacterial infections spread through eye discharge, hands, towels, and flies. Global programs break that cycle with four connected steps:</p>
     <div class="safe-grid">
-      <div class="safe-item">
+      <div class="safe-item s">
         <strong>S — Surgery</strong>
         <p><em>What:</em> Corrects eyelashes that have turned inward (trichiasis).</p>
         <p><em>Why:</em> Repeated scarring flips eyelashes toward the eyeball, scraping the cornea and causing permanent blindness if not treated.</p>
       </div>
-      <div class="safe-item">
+      <div class="safe-item a">
         <strong>A — Antibiotics</strong>
         <p><em>What:</em> Usually a single community-wide dose of oral azithromycin.</p>
         <p><em>Why:</em> Clears the active bacterial infection (<em>Chlamydia trachomatis</em>) from both individuals and the wider community so it stops circulating.</p>
       </div>
-      <div class="safe-item">
+      <div class="safe-item f">
         <strong>F — Facial cleanliness</strong>
         <p><em>What:</em> Regular face washing with clean water, especially for children.</p>
         <p><em>Why:</em> Removes eye and nasal discharge that carries the bacteria—preventing it from spreading via hands, clothing, and flies.</p>
       </div>
-      <div class="safe-item">
+      <div class="safe-item e">
         <strong>E — Environmental improvement</strong>
         <p><em>What:</em> Expanding access to clean water, sanitation, and waste management.</p>
         <p><em>Why:</em> Clean water makes regular face washing possible, and proper sanitation reduces the breeding grounds for eye-seeking flies.</p>
@@ -187,8 +345,11 @@ HTML = """<!doctype html>
   </div>
 
   <div class="card">
-    <h2>Water-savings calculator</h2>
-    <p class="note">Clean water for face washing helps prevent trachoma. Use this to estimate how much clean water a group can save or share during a screening or hygiene drive.</p>
+    <div class="section-head">
+      <span class="step-num">4</span>
+      <h2>Water-savings calculator</h2>
+    </div>
+    <p class="note">Clean water for face washing helps prevent trachoma. Estimate how much clean water a group can save during a screening or hygiene drive:</p>
     <div class="calc-row">
       <label class="calc-field">
         <span>People in your group or school</span>
@@ -199,22 +360,19 @@ HTML = """<!doctype html>
         <input id="wDays" type="number" min="1" max="365" value="7">
       </label>
       <label class="calc-field">
-        <span>Liters saved per person each day (e.g., faucet off while washing)</span>
+        <span>Liters saved per person each day</span>
         <input id="wLiters" type="number" min="0.1" step="0.5" max="100" value="2">
       </label>
     </div>
     <div class="calc-out" id="wOut">
       <strong id="wTotal">420 liters saved</strong>
       <span id="wDetail">That is about 111 gallons of clean water.</span>
-      <p class="impact-compare" id="wImpact">💧 That is roughly enough water for <strong>210 extra face washes</strong> (at about 2 liters per wash).</p>
+      <p class="impact-compare" id="wImpact">Roughly enough water for <strong>210 extra face washes</strong> (at about 2 liters per wash).</p>
       <div class="calc-sub">Estimate only: people × days × liters saved per day.</div>
     </div>
   </div>
 
-  <div class="card">
-    <h2>Good to know</h2>
-    <p class="note">This is only an online tool. If you feel something is wrong with your eyes—like pain, itching, or irritation—please visit a doctor.</p>
-  </div>
+  <p class="footer-note"><strong>Good to know:</strong> This is an educational online screening prototype, not a medical diagnosis. If you have eye pain, redness, or irritation, please visit a doctor.</p>
 </main>
 <script>
 const drop = document.getElementById('drop');
@@ -233,6 +391,19 @@ drop.ondragleave = () => drop.classList.remove('hot');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hot'); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); };
 file.onchange = () => { if (file.files[0]) setFile(file.files[0]); };
 
+function showRejection(issues) {
+  picked = null;
+  preview.style.display = 'none';
+  preview.removeAttribute('src');
+  file.value = '';
+  go.disabled = true;
+  qualityWarning.innerHTML =
+    '<strong>Photo rejected — please retake it:</strong><br>' +
+    '• ' + issues.join('<br>• ') +
+    '<br><br><em>Tip: A good photo is a sharp, bright close-up of the flipped upper eyelid showing the pink inner surface.</em>';
+  qualityWarning.style.display = 'block';
+}
+
 function checkImageQuality(f) {
   const img = new Image();
   const url = URL.createObjectURL(f);
@@ -242,7 +413,6 @@ function checkImageQuality(f) {
   img.onload = () => {
     const issues = [];
 
-    // 1. Resolution check
     if (img.width < 224 || img.height < 224) {
       issues.push(`Too low resolution (${img.width}×${img.height}px): move the camera closer to the eyelid and retake at a higher quality.`);
     }
@@ -264,7 +434,6 @@ function checkImageQuality(f) {
       sumBright += lum;
     }
 
-    // 2. Brightness check
     const avgBright = sumBright / (w * h);
     if (avgBright < 55) {
       issues.push('Too dark: face a window or bright light so the pink inner eyelid is clearly lit with no shadows.');
@@ -272,7 +441,6 @@ function checkImageQuality(f) {
       issues.push('Too bright / overexposed: reduce glare or move slightly out of direct flash.');
     }
 
-    // 3. Sharpness (blur) check
     let lapSum = 0, lapSqSum = 0, count = 0;
     for (let y = 1; y < h - 1; y++) {
       for (let x = 1; x < w - 1; x++) {
@@ -290,17 +458,7 @@ function checkImageQuality(f) {
     }
 
     if (issues.length > 0) {
-      picked = null;
-      preview.style.display = 'none';
-      preview.removeAttribute('src');
-      file.value = '';
-      go.disabled = true;
-
-      qualityWarning.innerHTML =
-        '<strong>Photo rejected — please retake it:</strong><br>' +
-        '• ' + issues.join('<br>• ') +
-        '<br><br><em>Tip: A good photo is a sharp, bright close-up of the flipped upper eyelid showing the pink inner surface.</em>';
-      qualityWarning.style.display = 'block';
+      showRejection(issues);
       URL.revokeObjectURL(url);
     } else {
       picked = f;
@@ -332,12 +490,21 @@ function setFile(f) {
 go.onclick = async () => {
   if (!picked) return;
   go.disabled = true; go.textContent = 'Checking...'; err.textContent = '';
+  qualityWarning.style.display = 'none';
   try {
     const fd = new FormData();
     fd.append('file', picked);
     const res = await fetch('/predict', { method: 'POST', body: fd });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'The check failed.');
+    if (!res.ok) {
+      if (data.issues && data.issues.length > 0) {
+        showRejection(data.issues);
+      } else {
+        throw new Error(data.error || 'The check failed.');
+      }
+      go.textContent = 'Check my photo';
+      return;
+    }
     result.className = 'result ' + (data.band === 'uncertain' ? 'uncertain' : data.band === 'likely' ? 'bad' : 'ok');
     result.querySelector('strong').textContent = data.label.charAt(0).toUpperCase() + data.label.slice(1);
     result.querySelector('span').textContent =
@@ -358,7 +525,6 @@ fetch('/about').then(r => r.json()).then(d => {
   m.textContent = `The model reached a peak validation accuracy of 84.7% during training (and scored ${Math.round(d.metrics.accuracy * 100)}% overall on the final unseen test set).`;
 });
 
-// Water-savings calculator logic
 const wPeople = document.getElementById('wPeople');
 const wDays = document.getElementById('wDays');
 const wLiters = document.getElementById('wLiters');
@@ -375,7 +541,7 @@ function updateWater() {
   const faceWashes = Math.floor(totalL / 2);
   wTotal.textContent = `${totalL.toLocaleString(undefined, { maximumFractionDigits: 1 })} liters saved`;
   wDetail.textContent = `That is about ${totalGal.toLocaleString(undefined, { maximumFractionDigits: 1 })} gallons of clean water.`;
-  wImpact.innerHTML = `💧 That is roughly enough water for <strong>${faceWashes.toLocaleString()} extra face washes</strong> (at about 2 liters per wash).`;
+  wImpact.innerHTML = `Roughly enough water for <strong>${faceWashes.toLocaleString()} extra face washes</strong> (at about 2 liters per wash).`;
 }
 [wPeople, wDays, wLiters].forEach(el => el.addEventListener('input', updateWater));
 updateWater();
@@ -383,6 +549,46 @@ updateWater();
 </body>
 </html>
 """
+
+
+# ----------------------------- quality check -----------------------------
+
+def check_image_guidelines(image) -> list[str]:
+    """Return a list of problems if the image doesn't meet the guidelines."""
+    from PIL import ImageFilter, ImageStat
+
+    issues = []
+
+    # 1. Resolution check (too small to see eyelid details)
+    width, height = image.size
+    if width < 224 or height < 224:
+        issues.append(
+            f"Image is too small ({width}×{height}). "
+            "Please upload a closer, higher-resolution photo (at least 224×224 pixels)."
+        )
+
+    gray = image.convert("L")
+
+    # 2. Brightness check (too dark or washed out)
+    mean_brightness = ImageStat.Stat(gray).mean[0]
+    if mean_brightness < 45:
+        issues.append(
+            "Photo is too dark. Move to a brighter area or turn on a light (avoid harsh glare)."
+        )
+    elif mean_brightness > 215:
+        issues.append(
+            "Photo is overexposed / too bright. Move away from direct flash or bright light."
+        )
+
+    # 3. Blur check (blurry photos have very weak edges)
+    edges = gray.filter(ImageFilter.FIND_EDGES)
+    edge_stddev = ImageStat.Stat(edges).stddev[0]
+    if edge_stddev < 18:
+        issues.append(
+            "Photo looks blurry. Hold the camera steady, tap to focus on the eyelid, and retake."
+        )
+
+    return issues
 
 
 # ----------------------------- training -----------------------------
@@ -592,8 +798,16 @@ def serve(host: str, port: int) -> None:
             img = Image.open(io.BytesIO(raw)).convert("RGB")
         except Exception:
             return JSONResponse({"error": "That file is not a readable image."}, status_code=400)
-        if min(img.size) < 150:
-            return JSONResponse({"error": "The photo is too small. Use a sharp close-up of the eyelid."}, status_code=400)
+
+        issues = check_image_guidelines(img)
+        if issues:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "Photo does not meet the guidelines.",
+                    "issues": issues,
+                },
+            )
 
         with torch.no_grad():
             prob_pos = torch.softmax(model(tf(img).unsqueeze(0)), dim=1)[0, 1].item()
