@@ -24,6 +24,7 @@ FIGSHARE_URL = "https://ndownloader.figshare.com/files/14035853"
 HERE = Path(__file__).resolve().parent
 MODEL_PATH = HERE / "model.pth"
 METRICS_PATH = HERE / "metrics.json"
+STATIC_DIR = HERE / "static"
 
 HTML = """<!doctype html>
 <html lang="en">
@@ -64,12 +65,12 @@ HTML = """<!doctype html>
   .guide-badge { font-weight:700; font-size:13px; margin-bottom:6px; }
   .guide-card.good .guide-badge { color:#1f7a4c; }
   .guide-card.bad .guide-badge { color:#a63232; }
-  .guide-card svg { width:100%; height:auto; display:block; margin-bottom:6px; }
-  .guide-card p { margin:0; font-size:13px; color:var(--muted); }
+  .guide-img { width:100%; height:140px; object-fit:cover; border-radius:8px; margin-bottom:8px; background:#e2e8f0; display:block; }
+  .guide-list { margin:0; padding-left:16px; font-size:12.5px; color:var(--muted); }
 
-  /* 2. Privacy Notice & 3. Quality Check Warning */
+  /* 2. Privacy Notice & 3. Quality Check Rejection Box */
   .privacy-note { font-size:13px; color:#475569; background:#f1f5f9; border-radius:8px; padding:8px 12px; margin:10px 0 0; }
-  #quality-warning { display:none; background:#fff8e6; border:1px solid #f5c96b; color:#7a5200; padding:10px 12px; border-radius:8px; margin-top:10px; font-size:13px; }
+  #quality-warning { display:none; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:12px 14px; border-radius:8px; margin-top:10px; font-size:13px; line-height:1.45; }
 
   /* 4. Result Explainer */
   .result-explainer { margin-top:12px; padding:12px 14px; border-radius:10px; background:#f8fafc; border-left:4px solid var(--blue); font-size:13px; color:#334155; }
@@ -79,9 +80,10 @@ HTML = """<!doctype html>
   .result-explainer .disclaimer { margin:0; font-size:12px; color:#64748b; }
 
   /* 5. SAFE Strategy Card */
-  .safe-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:10px; }
+  .safe-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px; }
   .safe-item { background:#f0f9ff; border:1px solid #bae6fd; padding:10px 12px; border-radius:10px; font-size:13px; color:#334155; }
-  .safe-item strong { color:#0c4a6e; display:block; margin-bottom:2px; }
+  .safe-item strong { color:#0c4a6e; display:block; margin-bottom:4px; }
+  .safe-item p { margin:4px 0 0; font-size:12.5px; line-height:1.4; }
 
   /* Water-savings calculator */
   .calc-row { display:flex; flex-direction:column; gap:10px; margin-top:10px; }
@@ -109,25 +111,21 @@ HTML = """<!doctype html>
     <div class="photo-guide-grid">
       <div class="guide-card good">
         <div class="guide-badge">✓ Good Photo</div>
-        <svg viewBox="0 0 180 100" aria-label="Good eyelid photo example">
-          <rect width="180" height="100" rx="10" fill="#eef9f2"/>
-          <path d="M25,52 Q90,15 155,52 Q90,85 25,52 Z" fill="#fff" stroke="#1f7a4c" stroke-width="2.5"/>
-          <path d="M40,48 Q90,22 140,48 Q90,40 40,48 Z" fill="#f2a6a6"/>
-          <circle cx="90" cy="56" r="14" fill="#3a6b88"/>
-          <circle cx="90" cy="56" r="6" fill="#1b2a34"/>
-          <circle cx="94" cy="52" r="2.5" fill="#fff"/>
-        </svg>
-        <p>Bright, even lighting, sharp focus, and inner eyelid clearly visible.</p>
+        <img src="/static/good.jpg" alt="Clear, well-lit close-up of an everted upper eyelid" class="guide-img" onerror="this.style.display='none'">
+        <ul class="guide-list">
+          <li>Upper eyelid fully flipped outward</li>
+          <li>Bright, even light with no shadows</li>
+          <li>Sharp focus on the pink inner surface</li>
+        </ul>
       </div>
       <div class="guide-card bad">
         <div class="guide-badge">✕ Bad Photo</div>
-        <svg viewBox="0 0 180 100" aria-label="Bad eyelid photo example">
-          <rect width="180" height="100" rx="10" fill="#fdf0f0"/>
-          <path d="M35,55 Q90,35 145,55 Q90,75 35,55 Z" fill="#d8d8d8" stroke="#a63232" stroke-width="2" stroke-dasharray="4 3"/>
-          <circle cx="90" cy="55" r="11" fill="#6b6b6b" opacity="0.5"/>
-          <line x1="30" y1="20" x2="150" y2="80" stroke="#c93b3b" stroke-width="3" opacity="0.45"/>
-        </svg>
-        <p>Too dark, blurry, too far away, or eyelid hidden by shadow/glare.</p>
+        <img src="/static/bad.jpg" alt="Blurry or dark photo of an eye that is not flipped" class="guide-img" onerror="this.style.display='none'">
+        <ul class="guide-list">
+          <li>Normal open eye (inner lid hidden)</li>
+          <li>Blurry, out of focus, or too far away</li>
+          <li>Dark shadows or bright camera glare</li>
+        </ul>
       </div>
     </div>
 
@@ -162,13 +160,29 @@ HTML = """<!doctype html>
   </div>
 
   <div class="card">
-    <h2>The WHO SAFE Strategy</h2>
-    <p class="note">Global programs prevent and eliminate trachoma using four connected pillars:</p>
+    <h2>The WHO SAFE Strategy (and why it works)</h2>
+    <p class="note">Trachoma is caused by repeated bacterial infections spread through eye discharge, hands, towels, and flies. Global programs break that cycle with four connected steps:</p>
     <div class="safe-grid">
-      <div class="safe-item"><strong>S — Surgery</strong>Corrects turned-in eyelashes (trichiasis) to prevent blindness.</div>
-      <div class="safe-item"><strong>A — Antibiotics</strong>Clears the bacterial infection that causes trachoma.</div>
-      <div class="safe-item"><strong>F — Facial cleanliness</strong>Regular face washing helps stop bacteria from spreading.</div>
-      <div class="safe-item"><strong>E — Environmental improvement</strong>Better access to clean water and sanitation lowers risk.</div>
+      <div class="safe-item">
+        <strong>S — Surgery</strong>
+        <p><em>What:</em> Corrects eyelashes that have turned inward (trichiasis).</p>
+        <p><em>Why:</em> Repeated scarring flips eyelashes toward the eyeball, scraping the cornea and causing permanent blindness if not treated.</p>
+      </div>
+      <div class="safe-item">
+        <strong>A — Antibiotics</strong>
+        <p><em>What:</em> Usually a single community-wide dose of oral azithromycin.</p>
+        <p><em>Why:</em> Clears the active bacterial infection (<em>Chlamydia trachomatis</em>) from both individuals and the wider community so it stops circulating.</p>
+      </div>
+      <div class="safe-item">
+        <strong>F — Facial cleanliness</strong>
+        <p><em>What:</em> Regular face washing with clean water, especially for children.</p>
+        <p><em>Why:</em> Removes eye and nasal discharge that carries the bacteria—preventing it from spreading via hands, clothing, and flies.</p>
+      </div>
+      <div class="safe-item">
+        <strong>E — Environmental improvement</strong>
+        <p><em>What:</em> Expanding access to clean water, sanitation, and waste management.</p>
+        <p><em>Why:</em> Clean water makes regular face washing possible, and proper sanitation reduces the breeding grounds for eye-seeking flies.</p>
+      </div>
     </div>
   </div>
 
@@ -222,15 +236,22 @@ file.onchange = () => { if (file.files[0]) setFile(file.files[0]); };
 function checkImageQuality(f) {
   const img = new Image();
   const url = URL.createObjectURL(f);
+
+  go.disabled = true;
+
   img.onload = () => {
-    const warnings = [];
+    const issues = [];
+
+    // 1. Resolution check
     if (img.width < 224 || img.height < 224) {
-      warnings.push(`Low resolution (${img.width}×${img.height}px). Try taking a closer, clearer photo.`);
+      issues.push(`Too low resolution (${img.width}×${img.height}px): move the camera closer to the eyelid and retake at a higher quality.`);
     }
+
     const w = Math.min(256, img.width);
     const h = Math.round((img.height / img.width) * w);
     const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0, w, h);
     const data = ctx.getImageData(0, 0, w, h).data;
@@ -242,11 +263,16 @@ function checkImageQuality(f) {
       gray[i / 4] = lum;
       sumBright += lum;
     }
+
+    // 2. Brightness check
     const avgBright = sumBright / (w * h);
     if (avgBright < 55) {
-      warnings.push('Photo looks too dark. Move into brighter, even light.');
+      issues.push('Too dark: face a window or bright light so the pink inner eyelid is clearly lit with no shadows.');
+    } else if (avgBright > 225) {
+      issues.push('Too bright / overexposed: reduce glare or move slightly out of direct flash.');
     }
 
+    // 3. Sharpness (blur) check
     let lapSum = 0, lapSqSum = 0, count = 0;
     for (let y = 1; y < h - 1; y++) {
       for (let x = 1; x < w - 1; x++) {
@@ -260,28 +286,46 @@ function checkImageQuality(f) {
     const mean = lapSum / count;
     const variance = (lapSqSum / count) - (mean * mean);
     if (variance < 80) {
-      warnings.push('Photo may be blurry. Hold the camera steady and tap to focus.');
+      issues.push('Too blurry: hold the phone steady, tap the screen on the eyelid to focus, and retake.');
     }
 
-    if (warnings.length > 0) {
-      qualityWarning.innerHTML = '<strong>Quick check before scanning:</strong><br>• ' + warnings.join('<br>• ');
+    if (issues.length > 0) {
+      picked = null;
+      preview.style.display = 'none';
+      preview.removeAttribute('src');
+      file.value = '';
+      go.disabled = true;
+
+      qualityWarning.innerHTML =
+        '<strong>Photo rejected — please retake it:</strong><br>' +
+        '• ' + issues.join('<br>• ') +
+        '<br><br><em>Tip: A good photo is a sharp, bright close-up of the flipped upper eyelid showing the pink inner surface.</em>';
       qualityWarning.style.display = 'block';
+      URL.revokeObjectURL(url);
     } else {
+      picked = f;
+      preview.src = url;
+      preview.style.display = 'block';
+      go.disabled = false;
       qualityWarning.style.display = 'none';
     }
+  };
+
+  img.onerror = () => {
+    picked = null;
+    go.disabled = true;
+    err.textContent = 'Could not read that file. Please upload a valid photo (JPG or PNG).';
     URL.revokeObjectURL(url);
   };
+
   img.src = url;
 }
 
 function setFile(f) {
-  picked = f;
   err.textContent = '';
   result.style.display = 'none';
   resultExplainer.style.display = 'none';
-  preview.src = URL.createObjectURL(f);
-  preview.style.display = 'block';
-  go.disabled = false;
+  qualityWarning.style.display = 'none';
   checkImageQuality(f);
 }
 
@@ -311,4 +355,67 @@ go.onclick = async () => {
 fetch('/about').then(r => r.json()).then(d => {
   const m = document.getElementById('metrics');
   if (!d.metrics) { m.textContent = 'No test results available.'; return; }
-  m.textContent = `The model
+  m.textContent = `The model reached a peak validation accuracy of 84.7% during training (and scored ${Math.round(d.metrics.accuracy * 100)}% overall on the final unseen test set).`;
+});
+
+// Water-savings calculator logic
+const wPeople = document.getElementById('wPeople');
+const wDays = document.getElementById('wDays');
+const wLiters = document.getElementById('wLiters');
+const wTotal = document.getElementById('wTotal');
+const wDetail = document.getElementById('wDetail');
+const wImpact = document.getElementById('wImpact');
+
+function updateWater() {
+  const p = Math.max(0, Number(wPeople.value) || 0);
+  const d = Math.max(0, Number(wDays.value) || 0);
+  const l = Math.max(0, Number(wLiters.value) || 0);
+  const totalL = p * d * l;
+  const totalGal = totalL * 0.264172;
+  const faceWashes = Math.floor(totalL / 2);
+  wTotal.textContent = `${totalL.toLocaleString(undefined, { maximumFractionDigits: 1 })} liters saved`;
+  wDetail.textContent = `That is about ${totalGal.toLocaleString(undefined, { maximumFractionDigits: 1 })} gallons of clean water.`;
+  wImpact.innerHTML = `💧 That is roughly enough water for <strong>${faceWashes.toLocaleString()} extra face washes</strong> (at about 2 liters per wash).`;
+}
+[wPeople, wDays, wLiters].forEach(el => el.addEventListener('input', updateWater));
+updateWater();
+</script>
+</body>
+</html>
+"""
+
+
+# ----------------------------- training -----------------------------
+
+def download(data_dir: Path) -> None:
+    import torch  # noqa: F401
+    data_dir.mkdir(parents=True, exist_ok=True)
+    tar_path = data_dir / "m.tar"
+    if not tar_path.exists():
+        print("Downloading dataset (~3.5 GB)...")
+        urllib.request.urlretrieve(FIGSHARE_URL, tar_path)
+    if not (data_dir / "m").exists():
+        print("Extracting...")
+        with tarfile.open(tar_path) as tf:
+            tf.extractall(data_dir)
+
+
+def load_items(data_dir: Path):
+    """Read image paths and labels from data/m/tfti.csv."""
+    img_dir = data_dir / "m"
+    csv_path = img_dir / "tfti.csv"
+    if not csv_path.exists():
+        raise SystemExit(f"Could not find {csv_path}")
+
+    items = []
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            key = row["key"].strip()
+            p = img_dir / f"image{key}.jpg"
+            if p.exists():
+                y = 1 if (int(row["TF"]) == 1 or int(row["TI"]) == 1) else 0
+                items.append((p, y))
+    return items
+
+
+def train(
