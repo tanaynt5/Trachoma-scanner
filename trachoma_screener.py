@@ -282,7 +282,7 @@ HTML = """<!doctype html>
 
     <div class="drop" id="drop">
       <div id="dropText">Click or drop an eyelid photo here</div>
-      <div class="drop-sub">Supports JPG and PNG · Checked automatically for blur, lighting & resolution</div>
+      <div class="drop-sub">Supports JPG and PNG · Checked automatically for blur, lighting, resolution & eyelid color</div>
       <img id="preview" alt="Your photo">
       <input id="file" type="file" accept="image/*" hidden>
     </div>
@@ -588,6 +588,21 @@ def check_image_guidelines(image) -> list[str]:
             "Photo looks blurry. Hold the camera steady, tap to focus on the eyelid, and retake."
         )
 
+    # 4. Eyelid / pink-tissue check (blocks ground, sky, walls, random objects)
+    small_rgb = image.resize((64, 64))
+    pixels = list(small_rgb.getdata())
+    tissue_count = 0
+    for r, g, b in pixels:
+        # Inner eyelid & surrounding skin are dominated by red/pink tones
+        if r > 80 and r > g * 1.12 and r > b * 1.12:
+            tissue_count += 1
+    tissue_ratio = tissue_count / len(pixels)
+    if tissue_ratio < 0.25:
+        issues.append(
+            "This does not look like a close-up of an eyelid. Make sure the camera "
+            "is close and showing the pink inner surface of the flipped upper eyelid."
+        )
+
     return issues
 
 
@@ -793,6 +808,7 @@ def serve(host: str, port: int) -> None:
     async def predict(file: UploadFile = File(...)):
         if model is None:
             return JSONResponse({"error": "No trained model found. Run the train step first."}, status_code=503)
+
         raw = await file.read()
         try:
             img = Image.open(io.BytesIO(raw)).convert("RGB")
@@ -801,46 +817,48 @@ def serve(host: str, port: int) -> None:
 
         issues = check_image_guidelines(img)
         if issues:
-            return JSONResponse(
-                status_code=400,
-                content={
-                    "error": "Photo does not meet the guidelines.",
-                    "issues": issues,
-                },
-            )
+            return JSONResponse({"issues": issues}, status_code=400)
 
         with torch.no_grad():
-            prob_pos = torch.softmax(model(tf(img).unsqueeze(0)), dim=1)[0, 1].item()
+            probs = torch.softmax(model(tf(img).unsqueeze(0)), dim=1)[0]
+        p_pos = float(probs[1].item())
+        confidence = round(max(p_pos, 1.0 - p_pos) * 100, 1)
 
-        positive = prob_pos >= 0.5
-        confidence = prob_pos if positive else 1 - prob_pos
-        band = "uncertain" if confidence < 0.65 else ("likely" if positive else "unlikely")
-        return {
-            "label": "active trachoma likely" if positive else "no signs of active trachoma seen",
-            "band": band,
-            "confidence": round(confidence * 100),
-            "probability": round(prob_pos, 3),
-        }
+        if 0.4 <= p_pos <= 0.6:
+            band = "uncertain"
+            label = "uncertain"
+        elif p_pos > 0.6:
+            band = "likely"
+            label = "possible sign of active trachoma"
+        else:
+            band = "unlikely"
+            label = "no clear sign of active trachoma"
+
+        return {"label": label, "band": band, "confidence": confidence}
 
     uvicorn.run(app, host=host, port=port)
 
 
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Trachoma eye screener. Screening aid only, not a diagnosis.")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Trachoma eye screener")
+    sub = parser.add_subparsers(dest="cmd", required=True)
 
-    t = sub.add_parser("train", help="download data and train the model")
-    t.add_argument("--data", default=str(HERE / "data"))
-    t.add_argument("--epochs", type=int, default=10)
-    t.add_argument("--batch", type=int, default=32)
-    t.add_argument("--lr", type=float, default=1e-4)
+    p_train = sub.add_parser("train")
+    p_train.add_argument("--data-dir", type=Path, default=HERE / "data")
+    p_train.add_argument("--epochs", type=int, default=10)
+    p_train.add_argument("--batch", type=int, default=32)
+    p_train.add_argument("--lr", type=float, default=1e-4)
 
-    s = sub.add_parser("serve", help="run the website")
-    s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8000)
+    p_serve = sub.add_parser("serve")
+    p_serve.add_argument("--host", default="0.0.0.0")
+    p_serve.add_argument("--port", type=int, default=8000)
 
-    args = ap.parse_args()
+    args = parser.parse_args()
     if args.cmd == "train":
-        train(Path(args.data), args.epochs, args.batch, args.lr)
+        train(args.data_dir, args.epochs, args.batch, args.lr)
     else:
         serve(args.host, args.port)
+
+
+if __name__ == "__main__":
+    main()
